@@ -1,0 +1,16 @@
+{
+  "name": "mini-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env src/index.ts",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "5.9"
+  },
+  "dependencies": {
+    "openai": "^7.82.1"
+  }
+}

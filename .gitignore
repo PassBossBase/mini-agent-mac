@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Local runtime data
+/data/
+history.json
+history.json.tmp
+*.log
+.DS_Store
+
+# Personal notes and job research. Keep the project README public.
+/*.md
+!/README.md
+/AGENT_JOBS_100.html
+/notes/
