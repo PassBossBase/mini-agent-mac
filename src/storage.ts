@@ -18,17 +18,17 @@ function createHistoryPaths(dir: string) {
     tempHistoryPath
   }
 }
-export async function saveHistory(messages: Message[], dir: string = DEFAULT_HISTORY_DIR): Promise<void> {
+export async function saveHistory(messages: Message[], dir: string = DEFAULT_HISTORY_DIR, write = writeFile, renameFile = rename, removeTemp = unlink): Promise<void> {
   const { historyPath, tempHistoryPath } = createHistoryPaths(dir)
   await mkdir(dir, { recursive: true });
   const content = JSON.stringify(messages, null, 2);
   try {
     // 临时文件路径
-    await writeFile(tempHistoryPath, content, "utf8");
-    await rename(tempHistoryPath, historyPath);
+    await write(tempHistoryPath, content, "utf8");
+    await renameFile(tempHistoryPath, historyPath);
   } catch (error) {
     try {
-      await unlink(tempHistoryPath);
+      await removeTemp(tempHistoryPath);
     } catch { }
     // 重新抛出原始异常
     throw error;

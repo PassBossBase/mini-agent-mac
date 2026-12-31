@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { tmpdir } from 'node:os';
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile, readdir } from "node:fs/promises";
+import { mkdtemp, rename, readFile, rm, writeFile, readdir, unlink } from "node:fs/promises";
 import path from 'node:path';
 import type { TestContext } from "node:test";
 import { clearHistory, loadHistory, saveHistory } from './storage.ts';
@@ -353,4 +353,114 @@ test("不同目录的历史记录应该互不影响", async (t) => {
     // 7. 再次加载 B 的消息，断言内容保持不变。
     const content = await loadHistory(dir2)
     assert.deepStrictEqual(content, loadMessages2)
+})
+
+test("写入临时文件失败时应该保留旧历史并清理临时文件", async (t) => {
+    // 1. 创建独立临时目录。
+    const dir = await createTestDir(t, 'min-test-')
+
+    // 2. 准备内容不同的新旧两组消息。
+    const messages: Message[] = createMessages()
+    const messages2: Message[] = [
+        {
+            role: "user",
+            content: '我叫小明，今天闹肚子了'
+        }
+    ]
+    // 3. 将旧消息写入 history.json。
+    await saveHistory(messages, dir)
+    // 4. 创建一个 Error 对象，表示模拟写入失败。
+    const writeError = new Error('模拟写入失败：无法将数据写入目标文件');
+    // 5. 定义异步函数 failWrite，先向传入的路径写入[，再抛出第 4 步创建的异常。
+    const failWrite: typeof writeFile = async (file) => {
+        await writeFile(file, '[', 'utf8')
+        throw writeError
+    }
+    // 6. 调用 saveHistory()，传入新消息、临时目录和 failWrite。
+    // 7. 使用 assert.rejects() 验证抛出的是原始异常对象。
+    await assert.rejects(saveHistory(messages2, dir, failWrite), (error) => error === writeError)
+    // 8. 读取 history.json，断言旧内容没有改变。
+    const msg = await loadHistory(dir)
+    assert.deepStrictEqual(msg, messages)
+    // 9. 使用 readdir() 断言目录中只剩下 history.json。
+    const files = await readdir(dir)
+    assert.deepStrictEqual(files, ['history.json'])
+})
+
+
+test("重命名失败时应该保留旧历史并清理临时文件", async (t) => {
+    // 1. 创建独立临时目录。
+    const dir = await createTestDir(t, 'min-test-')
+    // 2. 准备两组不同的新旧消息。
+    const messages: Message[] = createMessages()
+    const messages2: Message[] = [
+        {
+            role: "user",
+            content: '我叫小明，今天闹肚子了'
+        }
+    ]
+    // 3. 保存旧消息。
+    await saveHistory(messages, dir)
+    // 4. 创建重命名异常对象 renameError。
+    const renameError = new Error('重命名失败')
+    // 5. 定义异步函数 failRename，直接抛出 renameError。
+    const failRename: typeof rename = async () => {
+        throw renameError
+    }
+    // 6. 使用默认写入函数和自定义重命名函数保存新消息。
+    // 7. 验证抛出的是原始异常对象。
+    await assert.rejects(saveHistory(messages2, dir, undefined, failRename), (error) => error === renameError)
+    // 8. 验证旧历史消息没有改变。
+    const loadMsg = await loadHistory(dir)
+    assert.deepStrictEqual(loadMsg, messages)
+    // 9. 验证目录中只剩下 history.json。
+    const files = await readdir(dir)
+    assert.deepStrictEqual(files, ['history.json'])
+})
+
+test("重命名和清理同时失败时应该保留原始异常", async (t) => {
+    // 1. 创建独立临时目录。
+    const dir = await createTestDir(t, 'min-test-')
+    // 2. 准备新旧两组消息，保存旧消息。
+    const messages: Message[] = createMessages()
+    const messages2: Message[] = [
+        {
+            role: "user",
+            content: '我叫小明，今天闹肚子了'
+        }
+    ]
+
+    await saveHistory(messages, dir)
+    // 3. 创建 renameError 和 cleanupError。
+    const renameError = new Error('文件重命名失败')
+    const cleanupError = new Error('文件清理失败')
+    // 4. 定义 failRename，抛出 renameError。
+    const failRename: typeof rename = async () => {
+        throw renameError
+    }
+    // 5. 创建清理次数计数器，初始值为 0。
+    let callCount = 0
+    // 6. 定义 failCleanup，先将计数器加一，再抛出 cleanupError。
+    const failCleanup: typeof unlink = async () => {
+        callCount += 1
+        throw cleanupError
+    }
+    // 7. 调用 saveHistory()，注入两个模拟函数，保留默认写入函数，通过assert.rejects验证
+
+    await assert.rejects(saveHistory(messages2, dir, undefined, failRename, failCleanup), (error) => error === renameError)
+
+    // 验证调用次数
+    assert.equal(callCount, 1)
+
+    // 验证 history.json 保留
+    const msg = await loadHistory(dir)
+    assert.deepStrictEqual(msg, messages)
+
+    // 验证 history.json.tmp 保留
+    const filePath = path.join(dir, 'history.json.tmp')
+    const file = await readFile(filePath, 'utf8')
+    const content = JSON.parse(file)
+
+    assert.deepStrictEqual(content, messages2)
+
 })
