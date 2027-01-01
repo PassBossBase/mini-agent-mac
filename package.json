@@ -11,6 +11,8 @@
     "typescript": "5.9"
   },
   "dependencies": {
+    "@langchain/core": "^1.5.7",
+    "langchain": "^1.6.16",
     "openai": "^7.82.1"
   }
 }
